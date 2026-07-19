@@ -17,17 +17,57 @@ Replace this paragraph with your own summary of what your version does.
 
 ## How The System Works
 
-Explain your design in plain language.
+This music recommender system uses content-based filtering to recommend songs by comparing their features to a user's preferences. Each song is evaluated using attributes such as genre, mood, tempo, energy, danceability, and acousticness. The recommender then gives songs a score based on how well these features match the user's taste. Genre and mood matches receive extra points, while numerical features are scored using a similarity calculation that rewards songs with values closest to the user's preferred settings. Once every song have been scored, the recommender ranks the songs from highest to lowest score and recommends the top matches. This weighted scoring system helps identify songs that best fit the user's overall music preferences isntead of relying on just one feature. Unlike other streaming services that consider the listening habits of millions of users through collaborative filtering, this system focuses only on matching song attributes a single user's preferences to generate personalized recommendations. 
 
-Some prompts to answer:
+Algorithm Recipe
+- +2.0 points for matching genres
+- +1.0 point for matching moods
+- Similarity points for numerical features like energy, tempo, danceability, and acousticness based on how closely they match the user's preferences
+- Add all points together to get final score
+- Rank songs from highest to lowest score and recommend the top five matches
 
-- What features does each `Song` use in your system
-  - For example: genre, mood, energy, tempo
-- What information does your `UserProfile` store
-- How does your `Recommender` compute a score for each song
-- How do you choose which songs to recommend
+Expected Bias
 
-You can include a simple diagram or bullet list if helpful.
+Since the recommender gives more weight to genre and mood, it may recommend songs from those categories more often than songs with a similar vibe but different genre.
+
+Features Used
+
+Songs:
+
+- Genre
+- Mood
+- Energy 
+- Tempo
+- Valence
+- Danceability
+- Acousticness
+
+User Profile:
+
+- Favorite genre
+- Favorite mood
+- Preferred energy level
+- Preferred tempo
+
+### Algorithm Recipe
+
+For each song, the recommender builds up a score in the following order:
+
+1. **Genre match** — the song gets a large bonus if its genre exactly matches the user's favorite genre, and no bonus otherwise. Genre is treated as the strongest signal of taste.
+2. **Mood match** — the song gets a smaller bonus if its mood exactly matches the user's favorite mood.
+3. **Energy closeness** — rather than requiring an exact match, the song earns partial credit based on how close its energy level is to the user's preferred energy. A perfect match earns full points, and the score fades the further apart they are.
+4. **Danceability closeness** — the same "closer is better" logic is applied to danceability, but with a smaller weight than energy since it's a secondary preference.
+5. **Acousticness closeness** — the same closeness logic is applied again, with the smallest weight, mostly acting as a tie-breaker between otherwise similar songs.
+6. **Total and rank** — all the points from the steps above are added together into one overall score, along with a short explanation of what drove the match (e.g. genre matched, energy was close). Every song in the catalog is scored this way, then sorted from highest to lowest, and the top matches are returned as the recommendations.
+
+In short: genre and mood act as strict yes/no bonuses because they are categories, while energy, danceability, and acousticness act as sliding-scale bonuses because they are measured on a continuum, and "close enough" should still count for something.
+
+### Potential Biases
+
+- **Over-prioritizing genre**: because genre carries the heaviest weight, this system might over-prioritize genre, ignoring great songs that match the user's mood or energy but happen to fall in a different genre bucket.
+- **No credit for "close" categories**: genre and mood only earn points on an exact match, so closely related categories (like "pop" and "indie pop," or "happy" and "euphoric") are treated as total misses even though a person would consider them similar.
+- **Dataset skew**: recommendations can only ever reflect the songs available in the catalog, so if certain genres or moods are over- or under-represented in the data, the recommendations will inherit that same imbalance.
+- **Fixed profile assumptions**: the user profile is a single static snapshot of preferences, so the system has no way to account for a user's taste changing over time or varying by context (e.g. workout vs. relaxing).
 
 ---
 
@@ -66,7 +106,7 @@ You can add more tests in `tests/test_recommender.py`.
 
 ---
 
-## Sample Recommendation Output
+##  Recommendation Output
 
 Paste a sample of your recommender's output here as a text block so a reader can see what it produces:
 

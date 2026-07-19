@@ -16,7 +16,7 @@ def main() -> None:
     songs = load_songs("data/songs.csv") 
 
     # Starter example profile
-    user_prefs = {"genre": "pop", "mood": "happy", "energy": 0.8}
+    user_prefs = {"genre": "pop", "mood": "happy", "energy": 0.8, "danceability": 0.65, "acousticness": 0.1}
 
     recommendations = recommend_songs(user_prefs, songs, k=5)
 
