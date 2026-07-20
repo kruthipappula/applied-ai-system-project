@@ -106,17 +106,60 @@ You can add more tests in `tests/test_recommender.py`.
 
 ---
 
-##  Recommendation Output
+## Sample Recommendation Output
 
 Paste a sample of your recommender's output here as a text block so a reader can see what it produces:
 
-```
-# e.g.:
-# User profile: genre=indie, mood=chill, energy=low
-# Recommendations:
-#   1. ...
-#   2. ...
-#   3. ...
+## Sample Recommendation Output
+
+```text
+============================================================
+                   Top 5 Recommendations
+============================================================
+Profile: genre=pop, mood=happy, energy=0.8, tempo_bpm=120, danceability=0.65, acousticness=0.1
+------------------------------------------------------------
+
+1. Sunrise City - Neon Echo
+   Score: 5.12
+   Why:
+     * genre match (+2.0)
+     * mood match (+1.0)
+     * energy closeness (+0.98)
+     * danceability closeness (+0.43)
+     * acousticness closeness (+0.23)
+     * tempo closeness (+0.48)
+
+2. Gym Hero - Max Pulse
+   Score: 3.89
+   Why:
+     * genre match (+2.0)
+     * energy closeness (+0.87)
+     * acousticness closeness (+0.24)
+     * tempo closeness (+0.40)
+
+3. Rooftop Lights - Indigo Parade
+   Score: 3.03
+   Why:
+     * mood match (+1.0)
+     * energy closeness (+0.96)
+     * danceability closeness (+0.42)
+     * tempo closeness (+0.47)
+
+4. Night Drive Loop - Neon Echo
+   Score: 2.05
+   Why:
+     * energy closeness (+0.95)
+     * danceability closeness (+0.46)
+     * acousticness closeness (+0.22)
+     * tempo closeness (+0.42)
+
+5. Fiesta Nights - Rumba Del Sol
+   Score: 1.91
+   Why:
+     * energy closeness (+0.95)
+     * acousticness closeness (+0.24)
+
+============================================================
 ```
 
 **Screenshot or video** *(optional)*: <!-- Insert a screenshot or demo video link here -->
