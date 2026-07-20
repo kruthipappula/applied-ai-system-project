@@ -1,4 +1,5 @@
 import csv
+from collections import Counter
 from typing import List, Dict, Tuple, Optional
 from dataclasses import dataclass
 
@@ -166,9 +167,19 @@ def recommend_songs(user_prefs: Dict, songs: List[Dict], k: int = 5) -> List[Tup
     Functional implementation of the recommendation logic.
     Required by src/main.py
     """
-    scored = [
-        (song, score, "; ".join(reasons) if reasons else "no strong matches to your preferences")
-        for song in songs
-        for score, reasons in [score_song(user_prefs, song)]
-    ]
+    genre_counts = Counter(song.get("genre") for song in songs)
+    mood_counts = Counter(song.get("mood") for song in songs)
+
+    scored = []
+    for song in songs:
+        score, reasons = score_song(user_prefs, song)
+
+        if genre_counts[song.get("genre")] == 1 and any(r.startswith("genre match") for r in reasons):
+            reasons.append("only song in this genre - limited variety")
+        if mood_counts[song.get("mood")] == 1 and any(r.startswith("mood match") for r in reasons):
+            reasons.append("only song with this mood - limited variety")
+
+        explanation = "; ".join(reasons) if reasons else "no strong matches to your preferences"
+        scored.append((song, score, explanation))
+
     return sorted(scored, key=lambda item: item[1], reverse=True)[:k]

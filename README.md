@@ -11,43 +11,32 @@ Your goal is to:
 - Evaluate what your system gets right and wrong
 - Reflect on how this mirrors real world AI recommenders
 
-Replace this paragraph with your own summary of what your version does.
+This project simulates a simple content-based music recommender. It compares a user's music preferences to song features like genre, mood, enregy, etc. and then assigns each song a weighted score. The highest scoring songs are recommended, allowing users to see how different features influence final recommendations. 
 
 ---
 
 ## How The System Works
 
-This music recommender system uses content-based filtering to recommend songs by comparing their features to a user's preferences. Each song is evaluated using attributes such as genre, mood, tempo, energy, danceability, and acousticness. The recommender then gives songs a score based on how well these features match the user's taste. Genre and mood matches receive extra points, while numerical features are scored using a similarity calculation that rewards songs with values closest to the user's preferred settings. Once every song have been scored, the recommender ranks the songs from highest to lowest score and recommends the top matches. This weighted scoring system helps identify songs that best fit the user's overall music preferences isntead of relying on just one feature. Unlike other streaming services that consider the listening habits of millions of users through collaborative filtering, this system focuses only on matching song attributes a single user's preferences to generate personalized recommendations. 
-
-Algorithm Recipe
-- +2.0 points for matching genres
-- +1.0 point for matching moods
-- Similarity points for numerical features like energy, tempo, danceability, and acousticness based on how closely they match the user's preferences
-- Add all points together to get final score
-- Rank songs from highest to lowest score and recommend the top five matches
-
-Expected Bias
-
-Since the recommender gives more weight to genre and mood, it may recommend songs from those categories more often than songs with a similar vibe but different genre.
+This music recommender system uses content-based filtering to recommend songs by comparing their features to a user's preferences. Each song is evaluated using attributes such as genre, mood, tempo, energy, danceability, and acousticness. The recommender then gives songs a score based on how well these features match the user's taste. Genre and mood matches receive extra points, while numerical features are scored using a similarity calculation that rewards songs with values closest to the user's preferred settings. Once every song has seen scored, the recommender ranks the songs from highest to lowest score and recommends the top matches. This weighted scoring system helps identify songs that best fit the user's overall music preferences instead of relying on just one feature. Unlike other streaming services that consider the listening habits of millions of users through collaborative filtering, this system focuses only on matching song attributes to a single user's preferences to generate personalized recommendations. 
 
 Features Used
 
 Songs:
 
-- Genre
-- Mood
-- Energy 
-- Tempo
-- Valence
-- Danceability
-- Acousticness
+- genre
+- mood
+- energy
+- tempo_bpm
+- valence
+- danceability
+- acousticness
 
 User Profile:
 
-- Favorite genre
-- Favorite mood
-- Preferred energy level
-- Preferred tempo
+- preferred_genre
+- preferred_mood
+- preferred_energy
+- preferred_tempo
 
 ### Algorithm Recipe
 
@@ -108,10 +97,6 @@ You can add more tests in `tests/test_recommender.py`.
 
 ## Sample Recommendation Output
 
-Paste a sample of your recommender's output here as a text block so a reader can see what it produces:
-
-## Sample Recommendation Output
-
 ```text
 ============================================================
                    Top 5 Recommendations
@@ -163,30 +148,35 @@ Profile: genre=pop, mood=happy, energy=0.8, tempo_bpm=120, danceability=0.65, ac
 ```
 
 **Screenshot or video** *(optional)*: <!-- Insert a screenshot or demo video link here -->
+![alt text](image.png)
 
 ---
 
 ## Experiments You Tried
 
-Use this section to document the experiments you ran. For example:
+### Accuracy
 
-- What happened when you changed the weight on genre from 2.0 to 0.5
-- What happened when you added tempo or valence to the score
-- How did your system behave for different types of users
+The recommendations matched the expected preferences for each user profile. For example, the Chill Lofi profile ranked songs like *Library Rain* and *Midnight Coding* highly because they closely matched the preferred genre, mood, and other song features.
+
+### Why a Song Ranked First
+
+For the Chill Lofi profile, *Library Rain* ranked first because it matched both teh preferred genre and mood while also having energy, tempo, danceability, and acousticness values that were very close to the user's preferences. These combined similarities gave it the highest overall score.
+
+
+### Surprises
+
+One interesting result was that some songs still ranked highly even without matching the preferred genre. This happened because their numerical features, such as energy, tempo, and danceability, were very similar to the user's preferences, showing that similarity scoring can sometimes compensat for an exact genre mismatch.
+
+
+### Experiment: Changing Feature Weights
+
+I experimented by increasing the weight of the energy feature while reducing the weight of genre. After making this change, songs with energy levels closer to the user's preferred value ranked higher, even when they belonged to a different genre. This demonstrated how changing feature weights can signficantly influence the recommendations and highlighted the importance of carefully balancing the scoring system.
 
 ---
 
 ## Limitations and Risks
 
-Summarize some limitations of your recommender.
-
-Examples:
-
-- It only works on a tiny catalog
-- It does not understand lyrics or language
-- It might over favor one genre or mood
-
-You will go deeper on this in your model card.
+This recommender has several limitations. It relies on a relatively small dataset, so it cannot represent every type of music or every listener's preferences. It also only considers a limited set of song features, such as genre, mood, energy, tempo, danceability, and acoustiness. The system does not understand lyrics, artists, listening history, or the context in which someone wants to listen to music. Because the recommender uses fixed feature weights, it may favor certain song characteristics more than others. For example, giving more weight to genre or energy can cause songs with those matching features to rank higher, even if another song might better fit the user's overall taste. These limitations make the system much simpler than real-world recommendation systems.
 
 ---
 
@@ -196,10 +186,7 @@ Read and complete `model_card.md`:
 
 [**Model Card**](model_card.md)
 
-Write 1 to 2 paragraphs here about what you learned:
-
-- about how recommenders turn data into predictions
-- about where bias or unfairness could show up in systems like this
+Building this project helped me understand how recommender systems turn user preferences into numerical scores that can be used to rank and recommend items. Even with a simple weighted scoring system, I was able to generate recommendations that generally matched different user profiles. I also learned that changing feature weights can noticeably affect the recommendations, showing how important these design choices are. This project also showed me how bias can appear in recommendation systems. A small dataset and fixed scoring rules can limit the variety of recommendations and favor certain genres or features over others. Real-world systems need much larger datasets, more advanced algorithms, and continuous evaluation to provide recommendations that are both accurate and fair.
 
 
 
