@@ -88,7 +88,7 @@ python -m src.main
 Run the starter tests with:
 
 ```bash
-pytest
+python -m pytest
 ```
 
 You can add more tests in `tests/test_recommender.py`.
@@ -148,7 +148,7 @@ Profile: genre=pop, mood=happy, energy=0.8, tempo_bpm=120, danceability=0.65, ac
 ```
 
 **Screenshot or video** *(optional)*: <!-- Insert a screenshot or demo video link here -->
-![alt text](image.png)
+![alt text](image-1.png)
 
 ---
 
