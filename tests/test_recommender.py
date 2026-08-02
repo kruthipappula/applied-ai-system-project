@@ -5,6 +5,7 @@ from src.recommender import (
     UserProfile,
     Recommender,
     recommend_songs,
+    retrieve_candidates,
     validate_songs,
     validate_user_prefs,
     HISTORY_GENRE_BONUS,
@@ -201,3 +202,71 @@ def test_validate_songs_rejects_missing_field():
     del incomplete_song["acousticness"]
     with pytest.raises(ValueError):
         validate_songs([incomplete_song])
+
+
+# --- Tests for the retrieval step (retrieve_candidates), run before scoring. -
+
+def test_retrieve_candidates_filters_by_genre():
+    pop_song = _song(1, genre="pop", mood="happy")
+    lofi_song = _song(2, genre="lofi", mood="chill")
+    other_pop_song = _song(3, genre="pop", mood="sad")
+    songs = [pop_song, lofi_song, other_pop_song]
+
+    candidates, used_fallback = retrieve_candidates({"genre": "pop"}, songs)
+
+    assert used_fallback is False
+    assert {song["id"] for song in candidates} == {1, 3}
+
+
+def test_retrieve_candidates_filters_by_mood():
+    happy_pop = _song(1, genre="pop", mood="happy")
+    happy_lofi = _song(2, genre="lofi", mood="happy")
+    sad_rock = _song(3, genre="rock", mood="sad")
+    songs = [happy_pop, happy_lofi, sad_rock]
+
+    candidates, used_fallback = retrieve_candidates({"mood": "happy"}, songs)
+
+    assert used_fallback is False
+    assert {song["id"] for song in candidates} == {1, 2}
+
+
+def test_retrieve_candidates_falls_back_when_no_match():
+    songs = [_song(1, genre="pop", mood="happy"), _song(2, genre="lofi", mood="chill")]
+
+    candidates, used_fallback = retrieve_candidates({"genre": "metal", "mood": "aggressive"}, songs)
+
+    assert used_fallback is True
+    assert {song["id"] for song in candidates} == {1, 2}
+
+
+def test_retrieve_candidates_falls_back_when_no_genre_or_mood_given():
+    songs = [_song(1, genre="pop", mood="happy"), _song(2, genre="lofi", mood="chill")]
+
+    candidates, used_fallback = retrieve_candidates({"energy": 0.5}, songs)
+
+    assert used_fallback is True
+    assert {song["id"] for song in candidates} == {1, 2}
+
+
+def test_recommend_songs_only_scores_retrieved_candidates():
+    matching_song = _song(1, genre="pop", mood="happy")
+    non_matching_song = _song(2, genre="rock", mood="sad")
+    songs = [matching_song, non_matching_song]
+
+    results = recommend_songs({"genre": "pop"}, songs, k=5)
+
+    result_ids = {song["id"] for song, _, _ in results}
+    assert result_ids == {1}
+
+
+def test_recommend_songs_applies_cooldown_after_retrieval():
+    pop_a = _song(1, genre="pop", mood="happy")
+    pop_b = _song(2, genre="pop", mood="sad")
+    rock_song = _song(3, genre="rock", mood="sad")
+    songs = [pop_a, pop_b, rock_song]
+
+    # Retrieval matches both pop songs; cooldown then excludes one of them.
+    results = recommend_songs({"genre": "pop"}, songs, k=5, cooldown_ids=[1])
+
+    result_ids = {song["id"] for song, _, _ in results}
+    assert result_ids == {2}

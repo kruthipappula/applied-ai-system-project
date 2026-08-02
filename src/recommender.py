@@ -205,6 +205,52 @@ def validate_user_prefs(user_prefs: Dict) -> None:
             raise TypeError(f"user_prefs[{field!r}] must be numeric, got {type(value).__name__}")
 
 
+def retrieve_candidates(user_prefs: Dict, songs: List[Dict]) -> Tuple[List[Dict], bool]:
+    """
+    Retrieval step, run before scoring: filters the full catalog down to
+    songs matching the user's preferred genre OR mood. This is the "R" in
+    the RAG-style pipeline -- it narrows what score_song() has to evaluate
+    before Claude ever sees anything.
+
+    Falls back to the full catalog (returning used_fallback=True) when no
+    genre/mood preference is given, or when neither preference matches any
+    song, so a narrow/unusual taste profile never yields zero candidates.
+
+    Returns (candidates, used_fallback).
+    """
+    genre = user_prefs.get("genre")
+    mood = user_prefs.get("mood")
+
+    if genre is None and mood is None:
+        logger.info(
+            "Retrieval: no genre/mood preference given -- using full catalog "
+            "(catalog_size=%d, retrieved=%d, fallback=True)",
+            len(songs), len(songs),
+        )
+        return songs, True
+
+    matches = [
+        song for song in songs
+        if (genre is not None and song.get("genre") == genre)
+        or (mood is not None and song.get("mood") == mood)
+    ]
+
+    if not matches:
+        logger.info(
+            "Retrieval: no songs matched genre=%r or mood=%r -- falling back "
+            "to full catalog (catalog_size=%d, retrieved=%d, fallback=True)",
+            genre, mood, len(songs), len(songs),
+        )
+        return songs, True
+
+    logger.info(
+        "Retrieval: matched genre=%r or mood=%r "
+        "(catalog_size=%d, retrieved=%d, fallback=False)",
+        genre, mood, len(songs), len(matches),
+    )
+    return matches, False
+
+
 def recommend_songs(
     user_prefs: Dict,
     songs: List[Dict],
@@ -216,6 +262,11 @@ def recommend_songs(
     """
     Functional implementation of the recommendation logic.
     Required by src/main.py
+
+    Pipeline: retrieve_candidates() narrows the full catalog to genre/mood
+    matches (or falls back to the full catalog) -> cooldown exclusion ->
+    score_song() + history/previous-song bonuses -> sort -> top-k. Only the
+    retrieved (and non-cooldown) candidates are ever scored.
 
     history_ids, previous_song_id, and cooldown_ids are all optional so
     existing one-shot callers (top-k from taste profile alone) are unaffected:
@@ -230,10 +281,15 @@ def recommend_songs(
     validate_user_prefs(user_prefs)
     validate_songs(songs)
 
+    retrieved, used_fallback = retrieve_candidates(user_prefs, songs)
+
     cooldown_ids = set(cooldown_ids or [])
-    candidates = [song for song in songs if song.get("id") not in cooldown_ids]
+    candidates = [song for song in retrieved if song.get("id") not in cooldown_ids]
     if not candidates:
-        logger.warning("All %d song(s) are on cooldown -- no candidates available", len(songs))
+        logger.warning(
+            "All %d retrieved candidate(s) are on cooldown -- no candidates available",
+            len(retrieved),
+        )
         return []
 
     by_id = {song.get("id"): song for song in songs}
@@ -276,8 +332,9 @@ def recommend_songs(
         scored.append((song, score, explanation))
 
     logger.info(
-        "Scored %d candidate(s) for k=%d (%d excluded by cooldown, %d in history, previous_song_id=%s)",
-        len(candidates), k, len(songs) - len(candidates), len(history_songs), previous_song_id,
+        "Scored %d candidate(s) for k=%d (retrieval_fallback=%s, %d excluded by cooldown, "
+        "%d in history, previous_song_id=%s)",
+        len(candidates), k, used_fallback, len(retrieved) - len(candidates), len(history_songs), previous_song_id,
     )
 
     return sorted(scored, key=lambda item: item[1], reverse=True)[:k]
