@@ -1,0 +1,21 @@
+flowchart TD
+    A[User Inputs Taste Profile] --> B[Input Validation]
+
+    B --> C[Retrieve Candidate Songs]
+    D[data/songs.csv] --> C
+
+    C --> E[Score & Rank Candidates]
+    F[Listening History] --> E
+    G[Previous Song] --> E
+    H[Cooldown Filter] --> E
+
+    E --> I[Top Recommendations]
+
+    I --> J[Claude AI Explanation]
+    J --> K[Final Music Recommendations]
+
+    L[Logging & Error Handling] --> E
+    L --> J
+
+    M[Automated Tests] --> E
+    N[Human Evaluation] --> K
