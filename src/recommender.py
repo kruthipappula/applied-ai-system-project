@@ -1,7 +1,10 @@
 import csv
+import logging
 from collections import Counter
 from typing import List, Dict, Tuple, Optional
 from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
 
 @dataclass
 class Song:
@@ -38,6 +41,22 @@ DANCEABILITY_WEIGHT = 0.5
 ACOUSTICNESS_WEIGHT = 0.25
 TEMPO_WEIGHT = 0.5
 TEMPO_SCALE_BPM = 60.0
+
+# Bonuses applied on top of score_song() when building a "next song" pick
+# from listening history and the previously played song.
+HISTORY_GENRE_BONUS = 0.5
+HISTORY_MOOD_BONUS = 0.25
+PREVIOUS_SONG_GENRE_BONUS = 0.75
+PREVIOUS_SONG_ARTIST_BONUS = 0.5
+
+REQUIRED_SONG_FIELDS = {
+    "id", "title", "artist", "genre", "mood",
+    "energy", "tempo_bpm", "danceability", "acousticness",
+}
+NUMERIC_PREF_FIELDS = {
+    "energy", "tempo_bpm", "danceability", "acousticness",
+    "valence", "instrumentalness",
+}
 
 
 def _closeness(value: float, target: float, scale: float = 1.0) -> float:
@@ -162,17 +181,91 @@ def score_song(user_prefs: Dict, song: Dict) -> Tuple[float, List[str]]:
 
     return score, reasons
 
-def recommend_songs(user_prefs: Dict, songs: List[Dict], k: int = 5) -> List[Tuple[Dict, float, str]]:
+def validate_songs(songs: List[Dict]) -> None:
+    """
+    Raises ValueError if the catalog is empty or a song is missing a field
+    the scoring logic depends on. Does not validate feature *ranges* --
+    out-of-range values are handled by _closeness()'s clamp, not rejected.
+    """
+    if not songs:
+        raise ValueError("Song catalog is empty -- cannot generate recommendations.")
+    for song in songs:
+        missing = REQUIRED_SONG_FIELDS - song.keys()
+        if missing:
+            raise ValueError(f"Song {song.get('id', '?')!r} is missing required fields: {sorted(missing)}")
+
+
+def validate_user_prefs(user_prefs: Dict) -> None:
+    """Raises TypeError if user_prefs isn't a dict or a numeric preference isn't numeric."""
+    if not isinstance(user_prefs, dict):
+        raise TypeError(f"user_prefs must be a dict, got {type(user_prefs).__name__}")
+    for field in NUMERIC_PREF_FIELDS & user_prefs.keys():
+        value = user_prefs[field]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError(f"user_prefs[{field!r}] must be numeric, got {type(value).__name__}")
+
+
+def recommend_songs(
+    user_prefs: Dict,
+    songs: List[Dict],
+    k: int = 5,
+    history_ids: Optional[List[int]] = None,
+    previous_song_id: Optional[int] = None,
+    cooldown_ids: Optional[List[int]] = None,
+) -> List[Tuple[Dict, float, str]]:
     """
     Functional implementation of the recommendation logic.
     Required by src/main.py
+
+    history_ids, previous_song_id, and cooldown_ids are all optional so
+    existing one-shot callers (top-k from taste profile alone) are unaffected:
+    - cooldown_ids: song ids excluded outright (recent-repeat avoidance).
+    - history_ids: song ids played earlier in the session; songs whose
+      genre/mood are common in this history get a small affinity bonus.
+    - previous_song_id: the single most recently played song; songs sharing
+      its genre or artist get a small continuity bonus.
     """
-    genre_counts = Counter(song.get("genre") for song in songs)
-    mood_counts = Counter(song.get("mood") for song in songs)
+    if k <= 0:
+        raise ValueError(f"k must be a positive integer, got {k}")
+    validate_user_prefs(user_prefs)
+    validate_songs(songs)
+
+    cooldown_ids = set(cooldown_ids or [])
+    candidates = [song for song in songs if song.get("id") not in cooldown_ids]
+    if not candidates:
+        logger.warning("All %d song(s) are on cooldown -- no candidates available", len(songs))
+        return []
+
+    by_id = {song.get("id"): song for song in songs}
+    history_songs = [by_id[sid] for sid in (history_ids or []) if sid in by_id]
+    genre_history = Counter(s.get("genre") for s in history_songs)
+    mood_history = Counter(s.get("mood") for s in history_songs)
+    previous_song = by_id.get(previous_song_id) if previous_song_id is not None else None
+
+    genre_counts = Counter(song.get("genre") for song in candidates)
+    mood_counts = Counter(song.get("mood") for song in candidates)
 
     scored = []
-    for song in songs:
+    for song in candidates:
         score, reasons = score_song(user_prefs, song)
+
+        if history_songs and genre_history[song.get("genre")]:
+            bonus = HISTORY_GENRE_BONUS * genre_history[song.get("genre")] / len(history_songs)
+            score += bonus
+            reasons.append(f"matches a genre from your recent listening (+{bonus:.2f})")
+
+        if history_songs and mood_history[song.get("mood")]:
+            bonus = HISTORY_MOOD_BONUS * mood_history[song.get("mood")] / len(history_songs)
+            score += bonus
+            reasons.append(f"matches a mood from your recent listening (+{bonus:.2f})")
+
+        if previous_song is not None:
+            if song.get("genre") == previous_song.get("genre"):
+                score += PREVIOUS_SONG_GENRE_BONUS
+                reasons.append(f"continues the {song.get('genre')} genre from the previous song (+{PREVIOUS_SONG_GENRE_BONUS:.2f})")
+            if song.get("artist") == previous_song.get("artist"):
+                score += PREVIOUS_SONG_ARTIST_BONUS
+                reasons.append(f"same artist as the previous song (+{PREVIOUS_SONG_ARTIST_BONUS:.2f})")
 
         if genre_counts[song.get("genre")] == 1 and any(r.startswith("genre match") for r in reasons):
             reasons.append("only song in this genre - limited variety")
@@ -181,5 +274,10 @@ def recommend_songs(user_prefs: Dict, songs: List[Dict], k: int = 5) -> List[Tup
 
         explanation = "; ".join(reasons) if reasons else "no strong matches to your preferences"
         scored.append((song, score, explanation))
+
+    logger.info(
+        "Scored %d candidate(s) for k=%d (%d excluded by cooldown, %d in history, previous_song_id=%s)",
+        len(candidates), k, len(songs) - len(candidates), len(history_songs), previous_song_id,
+    )
 
     return sorted(scored, key=lambda item: item[1], reverse=True)[:k]

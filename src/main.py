@@ -9,9 +9,18 @@ You will implement the functions in recommender.py:
 - recommend_songs
 """
 
+import logging
+from collections import deque
+
 from src.recommender import load_songs, recommend_songs
+from src import explainer
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(name)s:%(message)s")
+logger = logging.getLogger(__name__)
 
 WIDTH = 60
+SESSION_LENGTH = 4
+COOLDOWN_WINDOW = 3
 
 
 def print_recommendations(user_prefs: dict, recommendations: list, label: str = None) -> None:
@@ -43,6 +52,79 @@ def print_recommendations(user_prefs: dict, recommendations: list, label: str = 
                 print(f"     * {reason}")
         else:
             print("   Why: no strong matches to your preferences")
+
+    print()
+    print("=" * WIDTH)
+    print()
+
+
+def print_session_step(step: int, song: dict, score: float, explanation) -> None:
+    """Prints one step of a simulated listening session."""
+    print(f"\n{step}. {song['title']} - {song['artist']}")
+    print(f"   Score: {score:.2f}")
+    reasons = explanation.split("; ") if isinstance(explanation, str) else explanation
+    if reasons and reasons != ["no strong matches to your preferences"]:
+        print("   Why:")
+        for reason in reasons:
+            print(f"     * {reason}")
+    else:
+        print("   Why: no strong matches to your preferences")
+
+
+def run_session(label: str, user_prefs: dict, songs: list) -> None:
+    """
+    Simulates a short listening session: each pick considers the taste
+    profile, every song played earlier in the session (history_ids), the
+    immediately previous song (previous_song_id), and a cooldown window
+    (cooldown_ids) that blocks recently played songs from repeating.
+    """
+    history_ids = []
+    cooldown = deque(maxlen=COOLDOWN_WINDOW)
+    previous_song_id = None
+    session_songs = []
+
+    profile_summary = ", ".join(f"{key}={value}" for key, value in user_prefs.items()) or "(no preferences given)"
+    print()
+    print("=" * WIDTH)
+    print(f"[{label}] Listening Session".center(WIDTH))
+    print("=" * WIDTH)
+    print(f"Profile: {profile_summary}")
+    print("-" * WIDTH)
+
+    for step in range(1, SESSION_LENGTH + 1):
+        try:
+            top = recommend_songs(
+                user_prefs,
+                songs,
+                k=1,
+                history_ids=history_ids,
+                previous_song_id=previous_song_id,
+                cooldown_ids=list(cooldown),
+            )
+        except (TypeError, ValueError) as exc:
+            logger.error("Stopping session '%s': invalid input (%s)", label, exc)
+            break
+
+        if not top:
+            logger.info("No candidates left for '%s' after %d song(s)", label, step - 1)
+            break
+
+        song, score, reasons = top[0]
+        claude_explanations = explainer.explain_recommendations(user_prefs, top)
+        explanation = claude_explanations.get(song.get("id"), reasons)
+
+        print_session_step(step, song, score, explanation)
+
+        session_songs.append(song)
+        history_ids.append(song["id"])
+        cooldown.append(song["id"])
+        previous_song_id = song["id"]
+
+    summary = explainer.summarize_session(user_prefs, session_songs)
+    if summary:
+        print("-" * WIDTH)
+        print("Session summary:")
+        print(f"  {summary}")
 
     print()
     print("=" * WIDTH)
@@ -136,8 +218,28 @@ ADVERSARIAL_PROFILES = {
 def main() -> None:
     songs = load_songs("data/songs.csv")
 
-    for label, user_prefs in {**SAMPLE_PROFILES, **ADVERSARIAL_PROFILES}.items():
-        recommendations = recommend_songs(user_prefs, songs, k=5)
+    # Sample profiles: simulated multi-song sessions showing history, the
+    # previous song, and the cooldown window in action.
+    for label, user_prefs in SAMPLE_PROFILES.items():
+        run_session(label, user_prefs, songs)
+
+    # Adversarial profiles: unchanged one-shot top-k calls, used to probe
+    # specific edge cases in the scoring logic (see comments below).
+    for label, user_prefs in ADVERSARIAL_PROFILES.items():
+        try:
+            recommendations = recommend_songs(user_prefs, songs, k=5)
+        except (TypeError, ValueError) as exc:
+            logger.error("Skipping adversarial profile '%s': invalid input (%s)", label, exc)
+            continue
+
+        # Claude only rewrites the explanations for the songs recommend_songs()
+        # already selected and ranked; it cannot add, remove, or reorder them.
+        claude_explanations = explainer.explain_recommendations(user_prefs, recommendations)
+        recommendations = [
+            (song, score, claude_explanations.get(song.get("id"), explanation))
+            for song, score, explanation in recommendations
+        ]
+
         print_recommendations(user_prefs, recommendations, label=label)
 
 
