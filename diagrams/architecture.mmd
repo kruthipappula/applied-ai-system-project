@@ -1,21 +1,9 @@
 flowchart TD
-    A[User Inputs Taste Profile] --> B[Input Validation]
+    A["User Taste Profile"] --> B["Load songs.csv"]
+    B --> C["Retriever: Filter by Genre or Mood"]
+    C --> D["Recommendation Engine: Score and Rank Songs"]
+    D --> E["Next Song Recommendation"]
 
-    B --> C[Retrieve Candidate Songs]
-    D[data/songs.csv] --> C
-
-    C --> E[Score & Rank Candidates]
-    F[Listening History] --> E
-    G[Previous Song] --> E
-    H[Cooldown Filter] --> E
-
-    E --> I[Top Recommendations]
-
-    I --> J[Claude AI Explanation]
-    J --> K[Final Music Recommendations]
-
-    L[Logging & Error Handling] --> E
-    L --> J
-
-    M[Automated Tests] --> E
-    N[Human Evaluation] --> K
+    F["Testing and Reliability"] --> G["Pytest Tests"]
+    F --> H["Logging and Error Handling"]
+    F --> I["Input Validation"]
