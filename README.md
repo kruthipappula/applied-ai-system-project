@@ -1,192 +1,263 @@
-# 🎵 Music Recommender Simulation
+# 🎵 VibeSync
+
+## Context-Aware Music Recommendation System
+
+---
 
 ## Project Summary
 
-In this project you will build and explain a small music recommender system.
+**VibeSync** is a context-aware music recommendation system that was improved upon the original recommender by introducing a retrieval step before scoring. Instead of evaluating every song, the system first retrieves songs that match the user's preferred genre or mood and then scores only those candidates. Recommendations are further personalized using the user's taste profile, recent listening history, and previously played song while reducing repeated recommendations through a cooldown mechanism. Logging, input validation, and automated testing improve the reliability of the system, making its behavior easier to understand and evaluate.
 
-Your goal is to:
+---
 
-- Represent songs and a user "taste profile" as data
-- Design a scoring rule that turns that data into recommendations
-- Evaluate what your system gets right and wrong
-- Reflect on how this mirrors real world AI recommenders
+## Original Project
 
-This project simulates a simple content-based music recommender. It compares a user's music preferences to song features like genre, mood, enregy, etc. and then assigns each song a weighted score. The highest scoring songs are recommended, allowing users to see how different features influence final recommendations. 
+This project extends my **Module 3 Music Recommender Simulation**. The original project used a rule-based recommendation system to score songs from a local dataset based on a user's preferences, including genre, mood, energy, tempo, danceability, and acousticness. Every song was scored and ranked before returning the highest-scoring recommendations.
 
 ---
 
 ## How The System Works
 
-This music recommender system uses content-based filtering to recommend songs by comparing their features to a user's preferences. Each song is evaluated using attributes such as genre, mood, tempo, energy, danceability, and acousticness. The recommender then gives songs a score based on how well these features match the user's taste. Genre and mood matches receive extra points, while numerical features are scored using a similarity calculation that rewards songs with values closest to the user's preferred settings. Once every song has seen scored, the recommender ranks the songs from highest to lowest score and recommends the top matches. This weighted scoring system helps identify songs that best fit the user's overall music preferences instead of relying on just one feature. Unlike other streaming services that consider the listening habits of millions of users through collaborative filtering, this system focuses only on matching song attributes to a single user's preferences to generate personalized recommendations. 
+VibeSync uses a retrieval-first, content-based recommendation approach to suggest songs based on a user's preferences. It begins by loading a local music dataset and retrieving songs that match the user's preferred genre or mood. If no matching songs are found, the system automatically falls back to searching the entire list of songs so recommendations are still be generated. The retrieved songs are then evaluated using attributes such as genre, mood, tempo, energy, danceability, and acousticness. The recommender assigns each candidate song a weighted score based on how closely these features match the user's preferences. Genre and mood matches receive the highest weights during scoring while numerical features are evaluated using similarity calculations that reward songs with values closest to a user's preferred settings. Unlike the original version, VibeSync also considers the user's recent listening history and the previously played song when ranking recommendations. This creates a more context-aware recommendation process in tune with the user and uses a cooldown mechanism to reduce repeated song suggestions. The highest-scoring songs are returned as the final recommendations, making the system both more efficient and more personalized than the original recommender.
 
-Features Used
+## New AI Feature: Retrieval-Augmented Recommendation (RAG)
 
-Songs:
+To improve the recommendation system, I added a retrieval step before scoring songs. Instead of scoring every song in the dataset, the system first retrieves songs that match the user's preferred genre or mood, improving efficiency. After retrieval, only the candidate songs are scored and ranked using the user's taste profile, recent listening history, previous song, and weighted song features such as energy, tempo, danceability, and acousticness. A cooldown mechanism also helps reduce repeated recommendations during a listening session. This aligns with the concept of Retrieval-Augmented Generation (RAG) because the system retrieves relevant information first before producing its final recommendations. By narrowing the search space before scoring, the recommendation process becomes more focused on the data given and efficient.
 
+## Reliability and Logging
+
+To improve the reliability of VibeSync, I added logging, validated inputs, automated testing, and fallback behavior throughout the recommendation process. The system logs important events during execution including: when the music dataset is loaded, how many songs are retrieved before scoring, when the system falls back to the entire list of songs because no other songs match the user's preferences, recommendation processing events, and any validation errors.
+
+Input validation ensures that invalid or incomplete user preferences are handled without causing the application to fail. If retrieval does not find any matching songs, the system automatically falls back to searching the entire list of songs as a backup to maintain consistent recommendations. Reliability was also improved through automated testing using `pytest`. The tests verify that the retrieval filters songs correctly, scores behaves consistently, cooldown logic reduces repeated recommendations, listening history influences recommendations as expected, and fallback behavior works correctly when no matching songs are found. As a result, these features make the recommendation system more reliable and easier to debug across various user profiles.
+
+## Architecture Overview
+
+VibeSync is organized into separate components that each handle a specific part of the recommendation process. The retriever is responsible for narrowing the music catalog to songs that best match the user's preferences, while the recommendation engine evaluates those candidates using the system's scoring logic. Separating the retrieval section from scoring makes the recommendation process more modular and easier to maintain as new features continue being added.
+
+Supporting components like input validation, logging, and automated testing help ensure the system is reliable and consistent. Input validation checks that user preferences are valid before recommendations are generated, logging records important events during execution, and automated tests verify that retrieval and scoring behave as expected. This design makes each component easier to develop, test, and improve independently without the failure of the entire system. The complete system architecture is shown in the file 'diagrams/architecture.mmd'.
+
+## System Design
+
+This recommender uses a content-based design built around two main data structures: song records and a user's taste profile.
+
+Each song in `data/songs.csv` contains descriptive and numerical features used during retrieval and scoring such as the:
+
+- title
+- artist
 - genre
 - mood
 - energy
-- tempo_bpm
+- tempo in BPM
 - valence
 - danceability
 - acousticness
+- speechiness
+- instrumentalness
 
-User Profile:
+The user taste profile also contains the preferences used to evaluate those songs like their:
 
-- preferred_genre
-- preferred_mood
-- preferred_energy
-- preferred_tempo
+- preferred genre
+- preferred mood
+- preferred energy
+- preferred tempo
+- preferred danceability
+- preferred acousticness
 
-### Algorithm Recipe
+The system first uses genre and mood as retrieval filters because they narrow down the user's list of preferred songs. It then applies weighted scoring to the retrieved candidates. Exact genre and mood matches receive fixed bonuses, while numerical features are scored based on how closely each song matches the user's preferred values.
 
-For each song, the recommender builds up a score in the following order:
+The final score may also be adjusted using the user's recent listening history and their previously played song. These contextual signals help the recommender maintain continuity across a listening session instead of treating every recommendation as an independent decision. This design was chosen because it is transparent and easy to test based on a user's preferences. Every recommendation can be traced back to specific feature matches and scoring rules, making the system easier to evaluate.
 
-1. **Genre match** — the song gets a large bonus if its genre exactly matches the user's favorite genre, and no bonus otherwise. Genre is treated as the strongest signal of taste.
-2. **Mood match** — the song gets a smaller bonus if its mood exactly matches the user's favorite mood.
-3. **Energy closeness** — rather than requiring an exact match, the song earns partial credit based on how close its energy level is to the user's preferred energy. A perfect match earns full points, and the score fades the further apart they are.
-4. **Danceability closeness** — the same "closer is better" logic is applied to danceability, but with a smaller weight than energy since it's a secondary preference.
-5. **Acousticness closeness** — the same closeness logic is applied again, with the smallest weight, mostly acting as a tie-breaker between otherwise similar songs.
-6. **Total and rank** — all the points from the steps above are added together into one overall score, along with a short explanation of what drove the match (e.g. genre matched, energy was close). Every song in the catalog is scored this way, then sorted from highest to lowest, and the top matches are returned as the recommendations.
+## Setup Instructions
 
-In short: genre and mood act as strict yes/no bonuses because they are categories, while energy, danceability, and acousticness act as sliding-scale bonuses because they are measured on a continuum, and "close enough" should still count for something.
+Follow the steps below to install and run VibeSync on your local machine.
 
-### Potential Biases
+### 1. Clone the Repository
 
-- **Over-prioritizing genre**: because genre carries the heaviest weight, this system might over-prioritize genre, ignoring great songs that match the user's mood or energy but happen to fall in a different genre bucket.
-- **No credit for "close" categories**: genre and mood only earn points on an exact match, so closely related categories (like "pop" and "indie pop," or "happy" and "euphoric") are treated as total misses even though a person would consider them similar.
-- **Dataset skew**: recommendations can only ever reflect the songs available in the catalog, so if certain genres or moods are over- or under-represented in the data, the recommendations will inherit that same imbalance.
-- **Fixed profile assumptions**: the user profile is a single static snapshot of preferences, so the system has no way to account for a user's taste changing over time or varying by context (e.g. workout vs. relaxing).
+```bash
+git clone https://github.com/kruthipappula/applied-ai-system-project.git
+cd applied-ai-system-project
+cd applied-ai-system
+```
 
----
+### 2. (Optional) Create a Virtual Environment
 
-## Getting Started
+Creating a virtual environment is recommended to keep project dependencies isolated.
 
-### Setup
+**Windows**
 
-1. Create a virtual environment (optional but recommended):
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
 
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate      # Mac or Linux
-   .venv\Scripts\activate         # Windows
+**macOS / Linux**
 
-2. Install dependencies
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+### 3. Install Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-3. Run the app:
+### 4. Run the Application
 
 ```bash
 python -m src.main
 ```
 
-### Running Tests
-
-Run the starter tests with:
+### 5. Run the Automated Tests
 
 ```bash
-python -m pytest
+python -m pytest -q
 ```
 
-You can add more tests in `tests/test_recommender.py`.
+Note: VibeSync uses the local music dataset located in `data/songs.csv`, so no external music APIs or services are required to run the recommendation system.
 
----
+## Sample Interactions
 
-## Sample Recommendation Output
+### Example 1: High-Energy Pop Listener
+
+**Input**
 
 ```text
-============================================================
-                   Top 5 Recommendations
-============================================================
-Profile: genre=pop, mood=happy, energy=0.8, tempo_bpm=120, danceability=0.65, acousticness=0.1
-------------------------------------------------------------
+Genre: Pop
+Mood: Happy
+Energy: 0.85
+Tempo: 125
+Danceability: 0.8
+Acousticness: 0.05
+```
+
+**Output**
+
+```text
+Retrieved 3 candidate songs.
 
 1. Sunrise City - Neon Echo
    Score: 5.12
-   Why:
-     * genre match (+2.0)
-     * mood match (+1.0)
-     * energy closeness (+0.98)
-     * danceability closeness (+0.43)
-     * acousticness closeness (+0.23)
-     * tempo closeness (+0.48)
 
-2. Gym Hero - Max Pulse
-   Score: 3.89
    Why:
-     * genre match (+2.0)
-     * energy closeness (+0.87)
-     * acousticness closeness (+0.24)
-     * tempo closeness (+0.40)
-
-3. Rooftop Lights - Indigo Parade
-   Score: 3.03
-   Why:
-     * mood match (+1.0)
-     * energy closeness (+0.96)
-     * danceability closeness (+0.42)
-     * tempo closeness (+0.47)
-
-4. Night Drive Loop - Neon Echo
-   Score: 2.05
-   Why:
-     * energy closeness (+0.95)
-     * danceability closeness (+0.46)
-     * acousticness closeness (+0.22)
-     * tempo closeness (+0.42)
-
-5. Fiesta Nights - Rumba Del Sol
-   Score: 1.91
-   Why:
-     * energy closeness (+0.95)
-     * acousticness closeness (+0.24)
-
-============================================================
+   - genre match (+2.0)
+   - mood match (+1.0)
+   - energy closeness (+0.97)
+   - danceability closeness (+0.49)
+   - acousticness closeness (+0.22)
+   - tempo closeness (+0.44)
 ```
 
-**Screenshot or video** *(optional)*: <!-- Insert a screenshot or demo video link here -->
-![alt text](image-1.png)
+---
+
+### Example 2: Chill Lofi Listener
+
+**Input**
+
+```text
+Genre: Lofi
+Mood: Chill
+Energy: 0.3
+Tempo: 70
+Danceability: 0.45
+Acousticness: 0.8
+```
+
+**Output**
+
+```text
+Retrieved 4 candidate songs.
+
+1. Library Rain - Paper Lanterns
+   Score: 5.10
+
+   Why:
+   - genre match (+2.0)
+   - mood match (+1.0)
+   - energy closeness (+0.95)
+   - danceability closeness (+0.44)
+   - acousticness closeness (+0.24)
+   - tempo closeness (+0.48)
+```
 
 ---
 
-## Experiments You Tried
+### Example 3: Unknown Genre and Mood (Fallback Retrieval)
 
-### Accuracy
+**Input**
 
-The recommendations matched the expected preferences for each user profile. For example, the Chill Lofi profile ranked songs like *Library Rain* and *Midnight Coding* highly because they closely matched the preferred genre, mood, and other song features.
+```text
+Genre: k-pop
+Mood: hyped
+Energy: 0.7
+Tempo: 128
+```
 
-### Why a Song Ranked First
+**Output**
 
-For the Chill Lofi profile, *Library Rain* ranked first because it matched both teh preferred genre and mood while also having energy, tempo, danceability, and acousticness values that were very close to the user's preferences. These combined similarities gave it the highest overall score.
+```text
+No songs matched the requested genre or mood.
+
+The system automatically fell back to the full catalog and generated recommendations.
+
+1. Rooftop Lights - Indigo Parade
+   Score: 1.41
+
+   Why:
+   - energy closeness (+0.94)
+   - tempo closeness (+0.47)
+```
+
+## Design Decisions
+
+One of the most significant design decisions was putting the retrieval step before scoring songs. In the original project, every song in the dataset was evaluated for every recommendation request, regardless of how well it matched the user's preferences. By retrieving candidate songs based on the user's preferred genre or mood first, the recommendation engine only needs to score a smaller, more relevant set of songs. This makes the recommendation process more efficient while keeping recommendations focused on the user's interests.
+
+Another design decision was incorporating recent listening history and the previously played song into the scoring process. Rather than treating every recommendation independently, these contextual features allow the system to generate recommendations that feel more like a continuous listening session. A cooldown mechanism was also added to reduce immediate repetition and increase variety across recommendations.
+
+Finally, I chose to keep the recommendation system more rule based instead of replacing it with a machine learning model. A rule based system is easier to understand, explain, and test because every recommendation can be traced back to specific feature matches and scoring rules.
+
+### Trade-offs
+
+Introducing retrieval before scoring improves efficiency, but it may exclude songs that could have been good matches based on numerical features alone. This means some songs may be filtered out before the recommendation system has a chance to compare all their features to the user's preferences. To reduce this limitation, the system automatically falls back to searching the entire catalog whenever no songs match the user's preferred genre or mood. Similarly, using a rule based recommendation system provides transparency and predictable behavior, but it cannot learn from user feedback or adapt over time the way other recommendation systems can. 
 
 
-### Surprises
+## Testing Summary
 
-One interesting result was that some songs still ranked highly even without matching the preferred genre. This happened because their numerical features, such as energy, tempo, and danceability, were very similar to the user's preferences, showing that similarity scoring can sometimes compensat for an exact genre mismatch.
+VibeSync was evaluated using both automated testing with `pytest` and manual testing with multiple user preference profiles to verify that the recommendation workflow behaved as expected.
 
+The automated tests confirmed that:
 
-### Experiment: Changing Feature Weights
+- songs are retrieved correctly based on genre or mood
+- the recommendation system scores and ranks songs consistently
+- the fallback to the full list of songs works when no matching songs are retrieved
+- recent listening history and the previously played song influence recommendations as intended
+- the cooldown mechanism reduces immediate repetition
+- input validation safely handles invalid or incomplete user preferences
 
-I experimented by increasing the weight of the energy feature while reducing the weight of genre. After making this change, songs with energy levels closer to the user's preferred value ranked higher, even when they belonged to a different genre. This demonstrated how changing feature weights can signficantly influence the recommendations and highlighted the importance of carefully balancing the scoring system.
+During manual testing, the recommendation system produced relevant recommendations for a variety of user profiles, and the retrieval-first workflow consistently reduced the number of songs that needed to be scored.
 
----
+One challenge encountered during testing was balancing retrieval with recommendation quality. Filtering the list of songs too aggressively could exclude songs that were still strong matches based on their numerical features. Adding a fallback to the full list of songs helped address this issue while keeping recommendations reliable.
 
-## Limitations and Risks
+Overall, all automated tests passed successfully. Through testing, I learned that retrieval can improve efficiency, but reliable recommendation systems also need validation, fallback behavior, and thorough testing to produce consistent and useful results.
 
-This recommender has several limitations. It relies on a relatively small dataset, so it cannot represent every type of music or every listener's preferences. It also only considers a limited set of song features, such as genre, mood, energy, tempo, danceability, and acoustiness. The system does not understand lyrics, artists, listening history, or the context in which someone wants to listen to music. Because the recommender uses fixed feature weights, it may favor certain song characteristics more than others. For example, giving more weight to genre or energy can cause songs with those matching features to rank higher, even if another song might better fit the user's overall taste. These limitations make the system much simpler than real-world recommendation systems.
+### Evaluation Results
 
----
+| Evaluation | Result |
+|------------|--------|
+| Automated Tests | 34 tests passed successfully |
+| Retrieval Filtering | Successfully retrieved songs matching genre or mood |
+| Recommendation Ranking | Produced consistent rankings across multiple user profiles |
+| Fallback Behavior | Successfully returned recommendations when no genre or mood matches were found |
+| Logging & Validation | Logged retrieval, fallback, and validation events without application failures |
+
 
 ## Reflection
 
-Read and complete `model_card.md`:
+For a more in depth Responsible AI reflection, see **[model_card.md](model_card.md)**.
 
-[**Model Card**](model_card.md)
+Building VibeSync helped me better understand how recommendation systems combine retrieval, scoring, and contextual information to generate personalized results. By expanding on my original project, I learned that improving an AI system is not just about making better recommendations but also has to do with making sure the system is more reliable, efficient, and easier to understand through features like retrieval, logging, validation, and automated testing.
 
-Building this project helped me understand how recommender systems turn user preferences into numerical scores that can be used to rank and recommend items. Even with a simple weighted scoring system, I was able to generate recommendations that generally matched different user profiles. I also learned that changing feature weights can noticeably affect the recommendations, showing how important these design choices are. This project also showed me how bias can appear in recommendation systems. A small dataset and fixed scoring rules can limit the variety of recommendations and favor certain genres or features over others. Real-world systems need much larger datasets, more advanced algorithms, and continuous evaluation to provide recommendations that are both accurate and fair.
+This project also reinforced the importance of design decisions and trade-offs. While retrieval before scoring improves efficiency and minimizes the number of recommendations made, it also highlights the need for fallback behavior to avoid excluding potentially relevant songs. Overall, building VibeSync gave me a better understanding of how real-world AI systems should be able to balance performance, reliability, and transparency while solving practical problems.
 
-
-
+---
